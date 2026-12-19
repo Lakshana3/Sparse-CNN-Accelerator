@@ -1,0 +1,31 @@
+name: CNN correctness regression
+on:
+  push:
+    branches: ['fix/cnn-functional-verification', main]
+    paths: ['corrected/**', '.github/workflows/cnn-correctness.yml']
+  pull_request:
+    paths: ['corrected/**', '.github/workflows/cnn-correctness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install open source tools
+        run: sudo apt-get update && sudo apt-get install -y iverilog yosys
+      - name: Exhaustive signed Booth arithmetic
+        run: |
+          iverilog -g2012 -s tb_booth_exhaustive -o /tmp/booth corrected/cnn.v corrected/tb_cnn.sv
+          vvp /tmp/booth
+      - name: Full 16 by 8 accelerator cycle scoreboard
+        run: |
+          iverilog -g2012 -s tb_cnn -o /tmp/cnn corrected/cnn.v corrected/tb_cnn.sv
+          vvp /tmp/cnn
+      - name: Reduced hierarchy synthesis sanity check
+        run: |
+          yosys -Q -p 'read_verilog -sv corrected/cnn.v; chparam -set ENGINES 1 -set BLOCKS 1 sparse_cnn_accelerator_top; hierarchy -check -top sparse_cnn_accelerator_top; synth -top sparse_cnn_accelerator_top; check -assert; stat'
