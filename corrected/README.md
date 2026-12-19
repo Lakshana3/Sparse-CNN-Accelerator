@@ -20,7 +20,7 @@ yosys -Q -p 'read_verilog -sv corrected/cnn.v; chparam -set ENGINES 1 -set BLOCK
 ```
 Only compile files in corrected/ for this revision; its top module has the same interface name as the legacy implementation.
 
-The testbench checks all 65,536 signed products, all 256 masks, inactive-engine valid bits, overflow behavior, random changing inputs, reset with in-flight data, and the seven-edge latency. GitHub Actions is configured to run these checks. Do not claim a pass until a completed passing run exists. The reduced synthesis sanity check is not full-chip RTL-to-GDS or timing/DRC/LVS signoff.
+The testbench checks all 65,536 signed products, all 256 masks, inactive-engine valid bits, overflow behavior, random changing inputs, reset with in-flight data, and the seven-edge latency. GitHub Actions completed successfully on 19 December 2026 ([run and logs](https://github.com/Lakshana3/Sparse-CNN-Accelerator/actions/runs/50462266173), tested RTL commit `b0d0fb203359148cfd19554545231f52332a6f84`). Exhaustive Booth: 65,536 products; full-array scoreboard: 539 cycles and 18,592 valid block results; reduced 1-engine/1-block Yosys synthesis `check -assert`: zero reported problems. Subsequent documentation updates do not alter the tested source. The reduced synthesis sanity check is not full-chip RTL-to-GDS or timing/DRC/LVS signoff.
 
 ## Next steps
 Confirm the compact-weight semantics against the original algorithm/report; run independent full-scale synthesis, physical implementation, and timing/DRC/LVS; measure power under defined activity and compare against an equivalent baseline. No new power, area or frequency claim.
