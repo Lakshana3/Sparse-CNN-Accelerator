@@ -24,7 +24,7 @@ This repository contains the RTL design, simulation, and ASIC implementation flo
 
 ## Implementation status
 - **Original academic work:** Physical results were for a single block using OpenLane 2.1.11 and Sky130A. See [historical results and limitations](openlane/README.md).
-- **Corrected full design:** 16 engines × 8 blocks = 128 blocks, default RTL parameters. Functional regression tested the complete array. Full-array generic synthesis and a dedicated OpenLane physical configuration are provided; corrected physical PPA and signoff are pending.
+- **Corrected full design:** 16 engines × 8 blocks = 128 blocks, default RTL parameters. Functional regression tested the complete array. [Full-array generic synthesis passed](https://github.com/Lakshana3/Sparse-CNN-Accelerator/actions/runs/50479775331) with 797,168 generic logic cells; the dedicated OpenLane physical flow is configured, but corrected physical PPA and signoff are pending.
 - [Full 16-engine OpenLane configuration](openlane-full-array.json) and [reproduction instructions](openlane/README.md).
 - [Uploaded original notebook source archive](openlane/archive/Sparse_CNN_Accelerator_v2_uploaded_source.ipynb). Existing notebooks remain intact.
 

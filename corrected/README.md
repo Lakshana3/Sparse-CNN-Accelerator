@@ -27,3 +27,6 @@ Confirm the compact-weight semantics against the original algorithm/report; run 
 
 ## Full-array physical implementation
 The [OpenLane configuration](../openlane-full-array.json) targets all 16 engines and 8 blocks per engine, without parameter overrides. See [implementation notes](../openlane/README.md). The full generic synthesis CI step is distinct from the original reduced check; new physical results remain pending.
+
+## Full-array generic synthesis result (19 December 2026)
+[CI run 50479775331](https://github.com/Lakshana3/Sparse-CNN-Accelerator/actions/runs/50479775331) passed the full 16×8 synthesis and `check -assert` without parameter overrides. Yosys reported 797,168 generic cells across the hierarchy, including 1,024 Booth multiplier instances and 64 encoder instances, 3,602 top-level port bits, and approximately 2.0 GB peak memory. There were 384 warning messages, so this is a synthesis smoke test, not a warning-free signoff. The count is generic logic, **not** Sky130 mapped cell count or area. Full P&R remains unverified. The standard public runner has 4 vCPUs, 16 GB RAM and 14 GB SSD; the manual workflow limits the job to 180 minutes, physical step to 165 minutes and artifact retention to 3 days, with bounded diagnostic output. Large final directories may be omitted from artifacts to limit storage.
