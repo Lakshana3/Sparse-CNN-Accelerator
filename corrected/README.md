@@ -24,3 +24,6 @@ The testbench checks all 65,536 signed products, all 256 masks, inactive-engine 
 
 ## Next steps
 Confirm the compact-weight semantics against the original algorithm/report; run independent full-scale synthesis, physical implementation, and timing/DRC/LVS; measure power under defined activity and compare against an equivalent baseline. No new power, area or frequency claim.
+
+## Full-array physical implementation
+The [OpenLane configuration](../openlane-full-array.json) targets all 16 engines and 8 blocks per engine, without parameter overrides. See [implementation notes](../openlane/README.md). The full generic synthesis CI step is distinct from the original reduced check; new physical results remain pending.

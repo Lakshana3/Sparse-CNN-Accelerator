@@ -1,0 +1,13 @@
+{
+  "DESIGN_NAME": "sparse_cnn_accelerator_top",
+  "VERILOG_FILES": [
+    "dir::corrected/cnn.v"
+  ],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 15,
+  "PRIMARY_GDSII_STREAMOUT_TOOL": "klayout",
+  "SYNTH_STRATEGY": "DELAY 4",
+  "SYNTH_SIZING": true,
+  "SYNTH_BUFFERING": true,
+  "FP_CORE_UTIL": 40
+}

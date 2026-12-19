@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,3 +29,14 @@ jobs:
       - name: Reduced hierarchy synthesis sanity check
         run: |
           yosys -Q -p 'read_verilog -sv corrected/cnn.v; chparam -set ENGINES 1 -set BLOCKS 1 sparse_cnn_accelerator_top; hierarchy -check -top sparse_cnn_accelerator_top; synth -top sparse_cnn_accelerator_top; check -assert; stat'
+      - name: Full 16-engine by 8-block generic synthesis
+        run: |
+          yosys -Q -p 'read_verilog -sv corrected/cnn.v; hierarchy -check -top sparse_cnn_accelerator_top; synth -top sparse_cnn_accelerator_top; check -assert; stat' > full-synthesis.log
+          tail -n 80 full-synthesis.log
+      - name: Save full-array synthesis log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-array-synthesis
+          path: full-synthesis.log
+          if-no-files-found: ignore
