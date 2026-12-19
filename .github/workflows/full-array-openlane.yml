@@ -29,7 +29,7 @@ jobs:
         timeout-minutes: 165
         run: |
           set -o pipefail
-          openlane --dockerized --pdk sky130A openlane-full-array.json 2>&1 | tee physical-flow.log
+          openlane --dockerized --docker-no-tty --pdk sky130A openlane-full-array.json 2>&1 | tee physical-flow.log
       - name: Collect bounded diagnostic artifacts
         if: always()
         run: |
