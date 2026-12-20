@@ -1,8 +1,23 @@
 name: Full 16-engine Sky130 RTL to GDS
 on:
   workflow_dispatch:
+    inputs:
+      stage:
+        description: "probe: verify checkpoint; prepare: through global routing; finish: resume detailed routing and signoff"
+        type: choice
+        required: true
+        default: probe
+        options:
+          - probe
+          - prepare
+          - finish
+      checkpoint_run_id:
+        description: "Successful prepare run ID (required for finish)"
+        type: string
+        required: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: full-array-physical
   cancel-in-progress: false
@@ -10,6 +25,10 @@ jobs:
   physical:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    env:
+      OPENLANE_IMAGE: ghcr.io/efabless/openlane2@sha256:724f92f797189f2cc33136b7286db0344776c10a35236d6f94baa199fe5500c0
+      FLOW_STAGE: ${{ inputs.stage }}
+      CHECKPOINT_RUN_ID: ${{ inputs.checkpoint_run_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,32 +38,133 @@ jobs:
           python-version: '3.11'
       - name: Runner resource preflight
         run: |
+          set -eu
           df -h .
           free -h
           nproc
           docker version
-      - name: Install OpenLane launcher
-        run: python -m pip install openlane==2.1.11
-      - name: Run complete full-array physical flow
+          if [[ "$FLOW_STAGE" == finish && ! "$CHECKPOINT_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::finish requires a numeric checkpoint_run_id"
+            exit 1
+          fi
+      - name: Pull pinned OpenLane container
+        run: |
+          docker pull "$OPENLANE_IMAGE"
+          mkdir -p "$HOME/.volare"
+          cat > "$RUNNER_TEMP/openlane-ci" <<'SH'
+          #!/usr/bin/env bash
+          set -eu
+          exec docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/workspace" -w /workspace -v "$HOME/.volare:/pdk" \
+            --entrypoint openlane "$OPENLANE_IMAGE" --pdk-root /pdk --pdk sky130A "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/openlane-ci"
+          "$RUNNER_TEMP/openlane-ci" --help
+      - name: Verify split and checkpoint on tiny RTL
+        if: inputs.stage == 'probe'
+        timeout-minutes: 15
+        run: |
+          set -euxo pipefail
+          mkdir -p checkpoint-probe
+          printf '%s\n' 'module checkpoint_test(input clk, input d, output reg q); always @(posedge clk) q <= d; endmodule' > checkpoint-probe/probe.v
+          printf '%s\n' '{"DESIGN_NAME":"checkpoint_test","VERILOG_FILES":["dir::probe.v"],"CLOCK_PORT":"clk","CLOCK_PERIOD":15}' > checkpoint-probe/config.json
+          "$RUNNER_TEMP/openlane-ci" --run-tag probe-pre --to Yosys.Synthesis checkpoint-probe/config.json 2>&1 | tee physical-flow.log
+          shopt -s nullglob
+          states=(checkpoint-probe/runs/probe-pre/*-yosys-synthesis/state_out.json)
+          [[ "${#states[@]}" == 1 ]]
+          python scripts/openlane_checkpoint.py pack --state "${states[0]}" --config checkpoint-probe/config.json --archive "$RUNNER_TEMP/probe-checkpoint.tar.gz"
+          mv checkpoint-probe/runs "$RUNNER_TEMP/probe-original-runs"
+          state="$(python scripts/openlane_checkpoint.py restore --config checkpoint-probe/config.json --archive "$RUNNER_TEMP/probe-checkpoint.tar.gz")"
+          "$RUNNER_TEMP/openlane-ci" --run-tag probe-resume --from Checker.YosysUnmappedCells --to Checker.YosysSynthChecks --with-initial-state "$state" checkpoint-probe/config.json 2>&1 | tee -a physical-flow.log
+          states=(checkpoint-probe/runs/probe-resume/*-checker-yosyssynthchecks/state_out.json)
+          [[ "${#states[@]}" == 1 ]]
+          echo "Checkpoint smoke test passed"
+      - name: Run through post-global-route timing
+        if: inputs.stage == 'prepare'
         timeout-minutes: 165
         run: |
           set -o pipefail
-          openlane --dockerized --docker-no-tty --pdk sky130A openlane-full-array.json 2>&1 | tee physical-flow.log
+          "$RUNNER_TEMP/openlane-ci" --run-tag checkpoint-pre --to OpenROAD.STAMidPNR-3 openlane-full-array.json 2>&1 | tee physical-flow.log
+      - name: Pack exact pre-routing state
+        if: inputs.stage == 'prepare'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          states=(runs/checkpoint-pre/*-openroad-stamidpnr-3/state_out.json)
+          [[ "${#states[@]}" == 1 ]] || { echo "::error::Expected one completed post-global-route state"; exit 1; }
+          mkdir -p physical-checkpoint
+          python scripts/openlane_checkpoint.py pack --state "${states[0]}" --config openlane-full-array.json --archive physical-checkpoint/checkpoint.tar.gz
+      - name: Upload bounded routing checkpoint
+        if: inputs.stage == 'prepare'
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-array-routing-checkpoint
+          path: physical-checkpoint/checkpoint.tar.gz
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+      - name: Download routing checkpoint from prepare run
+        if: inputs.stage == 'finish'
+        uses: actions/download-artifact@v4
+        with:
+          name: full-array-routing-checkpoint
+          path: physical-checkpoint
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.checkpoint_run_id }}
+      - name: Restore and validate checkpoint
+        if: inputs.stage == 'finish'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          state="$(python scripts/openlane_checkpoint.py restore --config openlane-full-array.json --archive physical-checkpoint/checkpoint.tar.gz)"
+          printf '%s\n' "OPENLANE_RESUME_STATE=$state" >> "$GITHUB_ENV"
+          rm physical-checkpoint/checkpoint.tar.gz
+      - name: Resume detailed routing and complete signoff
+        if: inputs.stage == 'finish'
+        timeout-minutes: 165
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/openlane-ci" --run-tag checkpoint-finish --from OpenROAD.DetailedRouting --with-initial-state "$OPENLANE_RESUME_STATE" openlane-full-array.json 2>&1 | tee physical-flow.log
       - name: Collect bounded diagnostic artifacts
         if: always()
+        timeout-minutes: 5
         run: |
+          set -euo pipefail
           mkdir -p physical-artifacts
           df -h . > physical-artifacts/disk.txt
           free -h > physical-artifacts/memory.txt
           if [[ -f physical-flow.log ]]; then tail -c 4000000 physical-flow.log > physical-artifacts/flow-tail.log; fi
+          limit=$((180 * 1024 * 1024))
+          if [[ "$FLOW_STAGE" == prepare ]]; then limit=$((6 * 1024 * 1024)); fi
+          count_bytes() { find physical-artifacts -type f -printf '%s\n' | awk '{s+=$1} END {print s+0}'; }
+          copy_if_fits() {
+            local f="$1"
+            if (( $(count_bytes) + $(stat -c %s "$f") <= limit )); then cp --parents "$f" physical-artifacts/; fi
+          }
           if [[ -d runs ]]; then
-            find runs -type f \( -name 'metrics.json' -o -name 'metrics.csv' -o -name 'resolved.json' -o -name 'errors.log' -o -name 'warnings.log' \) -size -10M -print0 | while IFS= read -r -d '' f; do
-              if (( $(du -sm physical-artifacts | cut -f1) < 40 )); then cp --parents "$f" physical-artifacts/; fi
-            done
-            find runs -type d -name final -print0 | while IFS= read -r -d '' f; do
-              if (( $(du -sm "$f" | cut -f1) + $(du -sm physical-artifacts | cut -f1) <= 180 )); then cp -r --parents "$f" physical-artifacts/; else echo "Final directory above artifact budget: $f" | tee -a physical-artifacts/omissions.txt; fi
-            done
+            while IFS= read -r -d '' f; do
+              copy_if_fits "$f"
+            done < <(find runs -type f \( -name 'metrics.json' -o -name 'metrics.csv' -o -name 'resolved.json' -o -name 'error.log' -o -name 'warning.log' -o -name 'summary.rpt' -o -name 'lvs.rpt' -o -name 'drc.rpt' -o -name 'violations.json' \) -size -10M -print0)
+            if [[ "$FLOW_STAGE" == finish ]]; then
+              while IFS= read -r -d '' f; do
+                candidate="$RUNNER_TEMP/final-gds.gz"
+                gzip -c "$f" > "$candidate"
+                if (( $(count_bytes) + $(stat -c %s "$candidate") <= limit )); then
+                  mkdir -p "physical-artifacts/$(dirname "$f")"
+                  mv "$candidate" "physical-artifacts/$f.gz"
+                else
+                  echo "::warning::Final GDS exceeds artifact budget"
+                fi
+              done < <(find runs/checkpoint-finish/final -type f -name '*.gds' -print0 2>/dev/null || true)
+              if [[ -d runs/checkpoint-finish/final ]]; then
+                while IFS= read -r -d '' f; do
+                  copy_if_fits "$f"
+                done < <(find runs/checkpoint-finish/final -type f ! -name '*.gds' -print0)
+              fi
+            fi
           fi
+          echo "Diagnostic payload: $(count_bytes) bytes"
       - name: Preserve bounded physical outputs
         if: always()
         uses: actions/upload-artifact@v4
