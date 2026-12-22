@@ -1,6 +1,6 @@
 # Correctness-first RTL revision (December 2026)
 
-The original M.E. implementation, reports, notebooks, screenshots and testbench remain unchanged. This is an AI-assisted engineering correction, not part of the original academic submission.
+The original M.E. implementation, reports, notebooks, screenshots and testbench remain unchanged. This December 2026 revision addresses correctness issues identified after the original academic submission.
 
 ## Interface contract and assumptions
 - Default 16 engines, 8 independent activation banks per engine. An enabled engine accepts a new 40-bit weight/mask word every rising edge, and all engines share the 512-bit activation input.
