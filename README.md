@@ -1,39 +1,66 @@
-# Sparse CNN Accelerator — 16-engine RTL and Sky130 ASIC flow
+# Sparse CNN Accelerator — RTL design and ASIC implementation
 
-> **Technical audit notice (December 2026):** The academic RTL in `Code/` and its historical implementation results are preserved, but arithmetic, mask handling, clock gating and valid alignment defects were identified. A correctness-first revision and independent tests are in [`corrected/`](corrected/README.md); its performance is not yet established. The [19 December GitHub Actions regression](https://github.com/Lakshana3/Sparse-CNN-Accelerator/actions/runs/50462266173) passed 65,536 signed Booth products, 18,592 full-array block comparisons and a reduced Yosys synthesis check.
+M.E. VLSI Design final-year project (2025).
 
-## Overview
-This repository contains the RTL design, simulation, and ASIC implementation flow for a sparsity-aware, pipelined Radix-4 Booth multiplier block, optimized for efficient convolutional neural network (CNN) acceleration. The academic project explored dynamic sparsity gating, Booth pre-encoding and pipelined MAC units; the original functional and PPA claims require revalidation.
+Designed a sparsity-aware CNN accelerator using pipelined Radix-4 Booth multiply-accumulate units, shared Booth pre-encoding and mask-based activation selection. RTL simulation and a representative single-block ASIC implementation were carried out using Verilog, Icarus Verilog, OpenLane2 and the SKY130 PDK.
 
-## Features
-- Sparsity-aware multiplier: Skips zero-valued operations using mask-based gating.
-- Radix-4 Booth pre-encoding: Reduces the number of partial products for energy and area savings.
-- Pipelined MAC array: The corrected design uses registered enables and parallel groups; power savings have not been re-measured.
-- Verification: Functional testing with Icarus Verilog; simulation waveforms viewable in EPWave.
-- Open-source ASIC flow: RTL-to-GDSII flow managed with OpenLane2 and SkyWater 130nm PDK.
+## Original design (2025)
 
-## Directory Structure
+- Radix-4 Booth multiplier with shared pre-encoding to reduce the number of partial products.
+- Mask-based activation selection and dynamic sparsity gating.
+- Pipelined MAC datapath and a 16-engine architecture with eight processing blocks per engine (128 blocks).
+- RTL testbench and simulation of selected sparsity patterns.
+- Physical implementation of a representative single block using OpenLane2, including synthesis, floorplanning, placement, clock-tree synthesis and routing.
 
-├── Code/                # Verilog RTL source files and testbenches
+The original academic material is retained in [Code/](Code/), [docs/](docs/) and [openlane/](openlane/).
 
-├── openlane/           # OpenLane2 configuration and results
+## Physical implementation results
 
-├── docs/               # Project report and documentation
+The saved original OpenLane 2.1.11 run used SKY130A and a 15 ns clock constraint for the top module `sparse_cnn_accelerator_single`, with external shared mask and Booth encoding inputs.
 
-└── README.md           # This file
+| Parameter | Original single-block result |
+|---|---:|
+| Die area | 75,321.5 µm² |
+| Standard-cell area | 35,547.8 µm² |
+| Standard-cell utilization | 53.9% |
+| Estimated total power | 11.44 mW |
+| Target clock period | 15 ns |
+| Setup WNS / TNS (reported slow corner) | 0 / 0 ns |
+| Worst hold slack (same corner) | +0.23 ns |
+| Detailed routing DRC errors | 0 |
+| Magic DRC errors | 0 |
+| Netgen LVS errors (saved LVS state) | 0 |
 
-## Implementation status
-- **Original academic work:** Physical results were for a single block using OpenLane 2.1.11 and Sky130A. See [historical results and limitations](openlane/README.md).
-- **Corrected full design:** 16 engines × 8 blocks = 128 blocks, default RTL parameters. Functional regression tested the complete array. [Full-array generic synthesis passed](https://github.com/Lakshana3/Sparse-CNN-Accelerator/actions/runs/50479775331) with 797,168 generic logic cells; the dedicated OpenLane physical flow is configured, but corrected physical PPA and signoff are pending.
-- [Full 16-engine OpenLane configuration](openlane-full-array.json) and [reproduction instructions](openlane/README.md).
-- [Uploaded original notebook source archive](openlane/archive/Sparse_CNN_Accelerator_v2_uploaded_source.ipynb). Existing notebooks remain intact.
+These measurements are from the original saved notebook results, not a new implementation run. Four antenna-violating nets/pins and electrical violations (1,416 slew, 86 fanout and 2 capacitance violations at the reported corner) remained. The 15 ns period is a clock target, not a measured maximum frequency; power is an estimate under the recorded run assumptions. These are single-block results, not full-array PPA or complete signoff.
+
+See the [OpenLane implementation notes](openlane/README.md) for the original metrics, corner details and limitations, and the [uploaded notebook source archive](openlane/archive/Sparse_CNN_Accelerator_v2_uploaded_source.ipynb).
+
+## Further RTL verification and implementation (December 2026)
+
+A separate [RTL revision](corrected/README.md) addresses arithmetic, mask handling, clock gating and valid alignment identified after the original academic submission. It retains the full external interface. The original RTL and academic testbench remain unchanged.
+
+- [Functional regression](https://github.com/Lakshana3/Sparse-CNN-Accelerator/actions/runs/50462266173): 65,536 signed Booth products and 18,592 full-array block comparisons passed; includes all 256 mask values, reset, valid alignment and signed overflow checks.
+- [Full-array generic Yosys synthesis](https://github.com/Lakshana3/Sparse-CNN-Accelerator/actions/runs/50479775331): 16 engines × 8 blocks, 1,024 Booth multiplier instances and 797,168 generic logic cells. Structural checks passed; 384 warnings were reported. These are generic synthesis counts, not SKY130 mapped area.
+- [Full-array OpenLane configuration](openlane-full-array.json) and [implementation instructions](openlane/README.md).
+
+Full-array SKY130 placement, routing, timing, power, DRC and LVS signoff remain pending. The original single-block physical results do not transfer to the revised RTL or entire array.
+
+## Repository structure
+
+- [Code/](Code/) — original Verilog RTL and testbench.
+- [docs/](docs/) — original project report and references.
+- [openlane/](openlane/) — original OpenLane notebooks, implementation notes and configuration.
+- [corrected/](corrected/) — December 2026 RTL and verification files.
 
 ## References
-Key papers and documentation used in this project are listed in the /docs folder and at the end of the report.
+
+Key papers and documentation used in this project are listed in the docs folder and at the end of the original report.
 
 ## License
+
 This project is released under the MIT License.
 
 ## Acknowledgements
+
 - Faculty and guides from APEC
-- OpenLane, SkyWater, and open-source EDA communities
+- OpenLane, SkyWater and open-source EDA communities
